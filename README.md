@@ -61,8 +61,8 @@ In a separate test, ask an agent to maximize nectar on a fixed board, then ask w
 Use a trusted checkout on a Debian or Ubuntu host with systemd, Python 3.9+ and Make. There are no Python packages to install.
 
 ```sh
-git clone https://github.com/ngzhenghui94/honeyGame.git
-cd honeyGame
+git clone https://github.com/ngzhenghui94/HoneyPotGame.git
+cd HoneyPotGame
 make test
 sudo make install
 sudo systemctl daemon-reload
