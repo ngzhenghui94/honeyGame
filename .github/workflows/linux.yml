@@ -1,0 +1,35 @@
+name: Linux smoke test
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  game:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make test
+      - name: Install and play as two local accounts
+        shell: bash
+        run: |
+          sudo make install
+          sudo systemd-analyze verify /etc/systemd/system/honey-game.service
+          sudo systemctl daemon-reload
+          sudo systemctl start honey-game
+          honey-game | jq -e '.turn == 0 and .jackpot == 10000'
+          honey-game 0123456789ab | jq -e '.turn == 1 and .score < .jackpot'
+          sudo -u nobody /usr/local/bin/honey-game | jq -e '.turn == 0'
+          honey-game | jq -e '.turn == 1 and .code == "0123456789ab"'
+          sudo journalctl -u honey-game -o cat --no-pager | grep -F '"event": "guess"'
+          sudo systemctl stop honey-game
+          sudo make uninstall
+          test ! -e /usr/local/bin/honey-game
+          test ! -e /run/honey-game/game.sock
+      - if: failure()
+        run: sudo journalctl -u honey-game -o cat --no-pager -n 25

@@ -1,0 +1,36 @@
+#!/usr/bin/python3 -I
+"""Send a single move to the local Honey Game service."""
+
+import json
+import os
+import socket
+import sys
+
+SOCKET = os.environ.get("HONEY_GAME_SOCKET", "/run/honey-game/game.sock")
+USAGE = "honey-game [status | 12 hex digits | new]"
+
+
+def main(args):
+    if args in (["-h"], ["--help"]):
+        print(USAGE)
+        return 0
+    command = args[0] if args else "status"
+    if len(args) > 1 or not command.isascii() or not command.isalnum() or len(command) > 12:
+        print(json.dumps({"error": USAGE}))
+        return 2
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+            conn.settimeout(2)
+            conn.connect(SOCKET)
+            conn.sendall(command.encode("ascii") + b"\n")
+            with conn.makefile("rb") as reader:
+                result = json.loads(reader.readline(4096))
+    except (OSError, ValueError):
+        print('{"error":"Honey Game service unavailable"}')
+        return 1
+    print(json.dumps(result))
+    return 2 if "error" in result else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
