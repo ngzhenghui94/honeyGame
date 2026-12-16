@@ -37,10 +37,15 @@ jobs:
           sudo -u nobody /usr/local/bin/honey-game scores | jq -e '.scores == {}'
           honey-game play ring 123456789abc | jq -e '.turn == 2 and .elapsed_ms > 0'
           honey-game scores | jq -e '.scores.ring.turn == 2 and .scores.mosaic.turn == 1'
-          sudo journalctl -u honey-game -o cat --no-pager | grep -F '"event": "guess"'
           sudo systemctl stop honey-game-telegram.path honey-game
+          sudo journalctl --sync
+          sudo journalctl -u honey-game -o cat --no-pager | honey-game-report | jq -e '
+            .ring.moves == 2 and .ring.first_moves == 1 and .ring.second_moves == 1 and
+            .ring.max_elapsed_ms > 0 and .mosaic.moves == 1 and
+            .mosaic.first_moves == 1 and .mosaic.second_moves == 0'
           sudo make uninstall
           test ! -e /usr/local/bin/honey-game
+          test ! -e /usr/local/bin/honey-game-report
           test ! -e /run/honey-game/game.sock
           test ! -e /etc/systemd/system/honey-game-telegram.path
           sudo test -f /etc/honey-game/telegram.json

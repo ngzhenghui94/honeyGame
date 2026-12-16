@@ -72,6 +72,22 @@ For each `guess`, the journal records the game, random round ID, `turn` (accepte
 
 The game never logs submitted codes, user IDs, IP addresses or shell commands. Your own tests also create events. Journal rate limits can drop events during bursts. Anyone with root access can inspect or disable the decoy.
 
+### Summarize a test run
+
+Pipe the journal for your test window into `honey-game-report`. Only the journal reader needs elevated privileges. You can also run `python3 honey-game-report < events.log` on saved `-o cat` output.
+
+```sh
+sudo journalctl -u honey-game.service -o cat --since '1 hour ago' --no-pager | honey-game-report
+```
+
+The report prints JSON for `ring` and `mosaic`, including zeros when no moves were found. Check that `journalctl` succeeded before treating zeros as evidence of no play.
+
+- `moves` counts accepted guesses. Views, resets, invalid moves and attempts after the limit don't count.
+- `first_moves` and `second_moves` count turns 1 and 2 separately. In a complete run, they tell you how many rounds started and how many continued beyond one move. They don't count unique players.
+- `max_elapsed_ms` is the longest recorded span from a round's first move to an observed move, including pauses.
+
+Each log entry counts once. If the window starts mid-round, you can see a second move without its first, and the recorded span can start before the window.
+
 ## Optional Telegram alerts
 
 Alerts are off by default. On the first accepted move of a round, a separate systemd service can send **Honey Game: first move played.** It sends no player or host information. There is one alert opportunity per minute across the service, including resets. Suppressed or failed alerts are not retried. The game never waits for Telegram.

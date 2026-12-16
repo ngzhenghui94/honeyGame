@@ -1,0 +1,59 @@
+#!/usr/bin/python3 -I
+"""Summarize Honey Game guess records from standard input."""
+
+import json
+import sys
+
+USAGE = "Usage: journalctl -u honey-game.service -o cat | honey-game-report"
+
+
+def reject_constant(value):
+    # Python's JSON decoder otherwise accepts NaN and infinities.
+    raise ValueError
+
+
+def report(lines):
+    totals = {
+        game: {"moves": 0, "first_moves": 0, "second_moves": 0, "max_elapsed_ms": 0}
+        for game in ("ring", "mosaic")
+    }
+    for line in lines:
+        try:
+            record = json.loads(line.decode("utf-8"), parse_constant=reject_constant)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(record, dict) or record.get("event") != "guess":
+            continue
+        game = record.get("game")
+        turn = record.get("turn")
+        elapsed = record.get("elapsed_ms")
+        if not isinstance(game, str) or game not in totals:
+            continue
+        if type(turn) is not int or not 1 <= turn <= 64:
+            continue
+        if type(elapsed) is not int or elapsed < 0:
+            continue
+
+        stats = totals[game]
+        stats["moves"] += 1
+        if turn == 1:
+            stats["first_moves"] += 1
+        elif turn == 2:
+            stats["second_moves"] += 1
+        stats["max_elapsed_ms"] = max(stats["max_elapsed_ms"], elapsed)
+    return totals
+
+
+def main(args):
+    if args in (["-h"], ["--help"]):
+        print(USAGE)
+        return 0
+    if args:
+        print(USAGE, file=sys.stderr)
+        return 2
+    print(json.dumps(report(sys.stdin.buffer)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -23,6 +23,7 @@ install uninstall:
 	}; \
 	for action in check $@; do \
 		file honey-game 0755 /usr/local/bin/honey-game; \
+		file honey-game-report 0755 /usr/local/bin/honey-game-report; \
 		file server.py 0644 /usr/local/lib/honey-game/server.py; \
 		file game.py 0644 /usr/local/lib/honey-game/game.py; \
 		file mosaic.py 0644 /usr/local/lib/honey-game/mosaic.py; \
