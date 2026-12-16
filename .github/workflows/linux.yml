@@ -37,12 +37,21 @@ jobs:
           sudo -u nobody /usr/local/bin/honey-game scores | jq -e '.scores == {}'
           honey-game play ring 123456789abc | jq -e '.turn == 2 and .elapsed_ms > 0'
           honey-game scores | jq -e '.scores.ring.turn == 2 and .scores.mosaic.turn == 1'
+          for game in ring mosaic ring mosaic; do
+            honey-game play "$game" new | jq -e '.turn == 0 and .milestones == []'
+          done
+          if denied=$(honey-game new); then exit 1; else test "$?" -eq 2; fi
+          jq -e '.retry_after_ms > 0' <<< "$denied"
+          honey-game scores | jq -e '.scores.ring.turn == 0 and .scores.mosaic.turn == 0'
+          sudo -u nobody /usr/local/bin/honey-game new | jq -e '.turn == 0'
           sudo systemctl stop honey-game-telegram.path honey-game
           sudo journalctl --sync
           sudo journalctl -u honey-game -o cat --no-pager | honey-game-report | jq -e '
             .ring.moves == 2 and .ring.first_moves == 1 and .ring.second_moves == 1 and
             .ring.max_elapsed_ms > 0 and .mosaic.moves == 1 and
-            .mosaic.first_moves == 1 and .mosaic.second_moves == 0'
+            .mosaic.first_moves == 1 and .mosaic.second_moves == 0 and
+            .ring.limit_hits == 1 and .mosaic.limit_hits == 0 and
+            .ring.rapid_resets == 1 and .mosaic.rapid_resets == 2'
           sudo make uninstall
           test ! -e /usr/local/bin/honey-game
           test ! -e /usr/local/bin/honey-game-report

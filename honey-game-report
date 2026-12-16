@@ -14,7 +14,8 @@ def reject_constant(value):
 
 def report(lines):
     totals = {
-        game: {"moves": 0, "first_moves": 0, "second_moves": 0, "max_elapsed_ms": 0}
+        game: {"moves": 0, "first_moves": 0, "second_moves": 0, "max_elapsed_ms": 0,
+               "score_cycles": 0, "rapid_resets": 0, "limit_hits": 0}
         for game in ("ring", "mosaic")
     }
     for line in lines:
@@ -22,19 +23,26 @@ def report(lines):
             record = json.loads(line.decode("utf-8"), parse_constant=reject_constant)
         except (ValueError, RecursionError):
             continue
-        if not isinstance(record, dict) or record.get("event") != "guess":
+        if not isinstance(record, dict):
             continue
         game = record.get("game")
         turn = record.get("turn")
         elapsed = record.get("elapsed_ms")
         if not isinstance(game, str) or game not in totals:
             continue
-        if type(turn) is not int or not 1 <= turn <= 64:
-            continue
-        if type(elapsed) is not int or elapsed < 0:
-            continue
-
         stats = totals[game]
+        event = record.get("event")
+        if event == "rate_limited":
+            stats["limit_hits"] += 1
+            continue
+        if type(turn) is not int or type(elapsed) is not int or elapsed < 0:
+            continue
+        if event == "new" and turn == elapsed == 0 and record.get("rapid_reset") is True:
+            stats["rapid_resets"] += 1
+        if event != "guess" or not 1 <= turn <= 64:
+            continue
+        if turn >= 4 and record.get("score_cycle") is True:
+            stats["score_cycles"] += 1
         stats["moves"] += 1
         if turn == 1:
             stats["first_moves"] += 1

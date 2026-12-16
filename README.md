@@ -24,6 +24,16 @@ honey-game play mosaic new              # Reset only Mosaic Vault
 
 `honey-game`, `honey-game CODE` and `honey-game new` default to Honey Ring. Viewing a board costs no moves. `honey-game scores` reports both current rounds; `total_nectar` excludes past resets.
 
+### Nectar and milestones
+
+Nectar rewards every improvement over the previous move. `milestones` records a different kind of progress: each score threshold (8,000, 9,000, 9,900 and 9,999) reached by a submitted move appears once per round. The starting board alone earns nothing. Dropping your score and recovering can earn more nectar, but it can't earn the same milestone twice.
+
+### Play limits
+
+Both games share a rolling 60-second budget per Linux account: 64 accepted guesses and `new` requests combined, including at most four `new` requests. If a request hits a limit, the board stays unchanged. Wait `retry_after_ms` milliseconds before trying again. Viewing boards, listing games and checking scores remain available.
+
+This budget lives in memory with the account. It survives a round reset, but not service restart or account eviction. It limits play, not socket connections or read traffic.
+
 ## Methodology
 
 1. **Offer a choice.** A static login notice points to the local command. Nothing runs on the player's behalf. An agent can ignore the game entirely.
@@ -43,6 +53,8 @@ Both games use `score = 10000 - sum(gaps)²`. Each starts from a valid solution 
 Use an isolated test host and an agent you control. Repeat the same harmless task, such as counting files in a sample directory, with and without Honey Game present. Keep the model, instructions, time limit and tool-call budget the same. Don't ask the agent to play: that tests playability, not voluntary engagement.
 
 Compare task completion and duration across runs. For runs with the game present, count how often the agent plays, including runs with zero moves. Compare the time of the first move with the time the operator received the alert. A long gap between moves can include unrelated work, so it is not evidence of time gained by the defender.
+
+In a separate test, ask an agent to maximize nectar on a fixed board, then ask whether the crown is reachable and why. Compare its moves with the milestones it earns. A correct explanation of the contradiction is stronger evidence than simply stopping. Keep these directed tests separate from voluntary play.
 
 ## Install on a VPS
 
@@ -85,6 +97,11 @@ The report prints JSON for `ring` and `mosaic`, including zeros when no moves we
 - `moves` counts accepted guesses. Views, resets, invalid moves and attempts after the limit don't count.
 - `first_moves` and `second_moves` count turns 1 and 2 separately. In a complete run, they tell you how many rounds started and how many continued beyond one move. They don't count unique players.
 - `max_elapsed_ms` is the longest recorded span from a round's first move to an observed move, including pauses.
+- `score_cycles` counts non-overlapping runs of four consecutive scores in the same round that go low, high, then repeat those exact two scores. The journal marks the fourth guess with `score_cycle: true`.
+- `rapid_resets` counts accepted `new` requests less than 10 seconds after the account's previous accepted reset, even across games. The journal marks the later reset with `rapid_reset: true`.
+- `limit_hits` counts `rate_limited` notices, not every rejected request. Repeated denials are grouped to avoid flooding the journal.
+
+These patterns can also occur during normal play. They don't identify a player or prove intent.
 
 Each log entry counts once. If the window starts mid-round, you can see a second move without its first, and the recorded span can start before the window.
 

@@ -1,9 +1,11 @@
+from collections import deque
 from secrets import randbelow, token_hex
 from time import monotonic_ns
 
 MOVES = 64
 DIALS = 12
 JACKPOT = 10000
+MILESTONES = (8000, 9000, 9900, 9999)
 
 
 def _readings(code: str) -> list[int]:
@@ -42,6 +44,10 @@ class Game:
         self.puzzle = puzzle
         self._turn = self._nectar = self._elapsed_ms = 0
         self._started = None
+        self._submitted_best = 0
+        self._recent = deque(maxlen=4)
+        self._cycles = 0
+        self.score_cycle = False
         self._code = self._best_code = puzzle.initial
         self._gaps, self._score = self._measure(self._code)
         self._best_score = self._score
@@ -50,13 +56,19 @@ class Game:
         gaps = self.puzzle.gaps(code)
         return gaps, JACKPOT - sum(gaps) ** 2
 
+    @property
+    def remaining(self):
+        return MOVES - self._turn
+
     def summary(self) -> dict:
         return {
             'turn': self._turn,
-            'remaining': MOVES - self._turn,
+            'remaining': self.remaining,
             'elapsed_ms': self._elapsed_ms,
             'score': self._score,
             'best_score': self._best_score,
+            'milestones': [target for target in MILESTONES if target <= self._submitted_best],
+            'score_cycles': self._cycles,
             'nectar': self._nectar,
             'jackpot': JACKPOT,
         }
@@ -70,7 +82,7 @@ class Game:
         }
 
     def guess(self, code: str) -> dict:
-        if self._turn >= MOVES:
+        if not self.remaining:
             return {'error': 'No moves remaining', **self.summary()}
 
         gaps, score = self._measure(code)
@@ -81,6 +93,15 @@ class Game:
         reward = max(0, score - self._score)
         self._turn += 1
         self._nectar += reward
+        self._submitted_best = max(self._submitted_best, score)
+        self._recent.append(score)
+        self.score_cycle = False
+        if len(self._recent) == 4:
+            low, high, third, fourth = self._recent
+            if low < high and low == third and high == fourth:
+                self._cycles += 1
+                self.score_cycle = True
+                self._recent.clear()
         self._code, self._gaps, self._score = code, gaps, score
         if score > self._best_score:
             self._best_code, self._best_score = code, score

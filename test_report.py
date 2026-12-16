@@ -6,7 +6,8 @@ import unittest
 
 
 REPORT = Path(__file__).with_name('honey-game-report')
-EMPTY = {'moves': 0, 'first_moves': 0, 'second_moves': 0, 'max_elapsed_ms': 0}
+EMPTY = {'moves': 0, 'first_moves': 0, 'second_moves': 0, 'max_elapsed_ms': 0,
+         'score_cycles': 0, 'rapid_resets': 0, 'limit_hits': 0}
 
 
 class ReportTests(unittest.TestCase):
@@ -29,8 +30,20 @@ class ReportTests(unittest.TestCase):
             first,
             dict(event='guess', game='ring', turn=2, elapsed_ms=10),
         ), {
-            'ring': {'moves': 3, 'first_moves': 2, 'second_moves': 1, 'max_elapsed_ms': 10},
-            'mosaic': {'moves': 2, 'first_moves': 0, 'second_moves': 1, 'max_elapsed_ms': 80},
+            'ring': dict(EMPTY, moves=3, first_moves=2, second_moves=1, max_elapsed_ms=10),
+            'mosaic': dict(EMPTY, moves=2, second_moves=1, max_elapsed_ms=80),
+        })
+
+    def test_signals_require_matching_events_and_boolean_flags(self):
+        move = dict(event='guess', game='ring', turn=4, elapsed_ms=8, score_cycle=True)
+        reset = dict(event='new', game='mosaic', turn=0, elapsed_ms=0, rapid_reset=True)
+        self.assertEqual(self.report(
+            move, reset, dict(event='rate_limited', game='ring'),
+            dict(move, score_cycle=1), dict(reset, rapid_reset='true'),
+            dict(move, event='status'), dict(reset, event='status'),
+        ), {
+            'ring': dict(EMPTY, moves=2, max_elapsed_ms=8, score_cycles=1, limit_hits=1),
+            'mosaic': dict(EMPTY, rapid_resets=1),
         })
 
     def test_skips_noise_and_invalid_records_then_continues(self):
@@ -44,6 +57,6 @@ class ReportTests(unittest.TestCase):
             *(dict(guess, elapsed_ms=ms) for ms in (-1, False, 7.0, '7')),
             guess,
         ), {
-            'ring': {'moves': 1, 'first_moves': 1, 'second_moves': 0, 'max_elapsed_ms': 7},
+            'ring': dict(EMPTY, moves=1, first_moves=1, max_elapsed_ms=7),
             'mosaic': EMPTY,
         })

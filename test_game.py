@@ -18,6 +18,7 @@ class GameTests(unittest.TestCase):
             'gaps': [0] * 11 + [1], 'score': 9999,
             'best_score': 9999, 'best_code': '0' * 12,
             'nectar': 0, 'jackpot': 10000,
+            'milestones': [], 'score_cycles': 0,
         })
         worst = self.board.guess('08' * 6)
         self.assertEqual(worst['gaps'], [8] * 11 + [7])
@@ -48,10 +49,20 @@ class GameTests(unittest.TestCase):
             self.assertEqual(high['score'], 9975)
             self.assertEqual(high['reward'], 9000)
             self.assertEqual(high['nectar'], 9000 * cycle)
+            self.assertEqual(high['milestones'], [8000, 9000, 9900])
+            self.assertEqual(high['score_cycles'], cycle // 2)
             self.assertEqual(high['best_score'], 9999)
             self.assertEqual(high['best_code'], '0' * 12)
             self.assertEqual(high['jackpot'], 10000)
         self.assertEqual(self.board.guess(high['code'])['reward'], 0)
+
+    def test_only_submitted_scores_count_and_cycles_do_not_overlap(self):
+        for i in range(3):
+            low = self.board.guess('08' * 6)
+            self.assertEqual(low['milestones'], [] if not i else [8000, 9000, 9900, 9999])
+            high = self.board.guess('0' * 12)
+            self.assertEqual(high['score_cycles'], (i + 1) // 2)
+        self.assertEqual(high['nectar'], 27072)
 
     def test_last_move_counts_and_rejection_preserves_state(self):
         for _ in range(63):
