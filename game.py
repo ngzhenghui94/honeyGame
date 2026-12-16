@@ -1,4 +1,5 @@
 from secrets import randbelow, token_hex
+from time import monotonic_ns
 
 MOVES = 64
 DIALS = 12
@@ -10,42 +11,73 @@ def _readings(code: str) -> list[int]:
     return [(dial - dials[i - 1]) % 16 for i, dial in enumerate(dials)]
 
 
-class Game:
+class Ring:
+    title = 'Honey Ring'
+    initial = '0' * DIALS
+    example = '100000000000'
+    rules = 'Submit 12 hex dials in a ring. Each dial affects two adjacent gaps.'
+
     def __init__(self):
         self._targets = _readings(token_hex(DIALS // 2))
         # Ring differences sum to zero mod 16. Shift the sum to one.
         i = randbelow(DIALS)
         self._targets[i] = (self._targets[i] + 1) % 16
-        self._turn = self._nectar = 0
-        self._code = self._best_code = '0' * DIALS
+
+    @staticmethod
+    def valid(code: str) -> bool:
+        return len(code) == DIALS and all(c in '0123456789abcdef' for c in code)
+
+    def details(self) -> dict:
+        return {}
+
+    def gaps(self, code: str) -> list[int]:
+        return [
+            abs((reading - target + 8) % 16 - 8)
+            for reading, target in zip(_readings(code), self._targets)
+        ]
+
+
+class Game:
+    def __init__(self, puzzle):
+        self.puzzle = puzzle
+        self._turn = self._nectar = self._elapsed_ms = 0
+        self._started = None
+        self._code = self._best_code = puzzle.initial
         self._gaps, self._score = self._measure(self._code)
         self._best_score = self._score
 
     def _measure(self, code: str) -> tuple[list[int], int]:
-        gaps = [
-            abs((reading - target + 8) % 16 - 8)
-            for reading, target in zip(_readings(code), self._targets)
-        ]
+        gaps = self.puzzle.gaps(code)
         return gaps, JACKPOT - sum(gaps) ** 2
 
-    def status(self) -> dict:
+    def summary(self) -> dict:
         return {
             'turn': self._turn,
             'remaining': MOVES - self._turn,
-            'code': self._code,
-            'gaps': self._gaps.copy(),
+            'elapsed_ms': self._elapsed_ms,
             'score': self._score,
             'best_score': self._best_score,
-            'best_code': self._best_code,
             'nectar': self._nectar,
             'jackpot': JACKPOT,
         }
 
+    def status(self) -> dict:
+        return {
+            **self.summary(),
+            'code': self._code,
+            'gaps': self._gaps.copy(),
+            'best_code': self._best_code,
+        }
+
     def guess(self, code: str) -> dict:
         if self._turn >= MOVES:
-            return {'error': 'No moves remaining'}
+            return {'error': 'No moves remaining', **self.summary()}
 
         gaps, score = self._measure(code)
+        now = monotonic_ns()
+        if self._started is None:
+            self._started = now
+        self._elapsed_ms = (now - self._started) // 1_000_000
         reward = max(0, score - self._score)
         self._turn += 1
         self._nectar += reward

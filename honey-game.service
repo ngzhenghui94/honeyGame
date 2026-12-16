@@ -15,6 +15,7 @@ NoNewPrivileges=yes
 CapabilityBoundingSet=
 RestrictAddressFamilies=AF_UNIX
 PrivateNetwork=yes
+InaccessiblePaths=-/etc/honey-game
 PrivateDevices=yes
 PrivateTmp=yes
 ProtectSystem=strict

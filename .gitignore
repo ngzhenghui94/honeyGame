@@ -1,4 +1,5 @@
 __pycache__/
 .venv/
 .env
+telegram.json
 .DS_Store

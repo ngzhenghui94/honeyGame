@@ -7,15 +7,15 @@ import socket
 import sys
 
 SOCKET = os.environ.get("HONEY_GAME_SOCKET", "/run/honey-game/game.sock")
-USAGE = "honey-game [status | 12 hex digits | new]"
+USAGE = "honey-game list | scores | play {ring,mosaic} [status | CODE | new] (default: ring)"
 
 
 def main(args):
     if args in (["-h"], ["--help"]):
         print(USAGE)
         return 0
-    command = args[0] if args else "status"
-    if len(args) > 1 or not command.isascii() or not command.isalnum() or len(command) > 12:
+    command = " ".join(args) if args else "status"
+    if len(command) > 63 or len(args) > 3 or any(not s.isascii() or not s.isalnum() for s in args):
         print(json.dumps({"error": USAGE}))
         return 2
     try:

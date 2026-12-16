@@ -19,17 +19,30 @@ jobs:
         shell: bash
         run: |
           sudo make install
-          sudo systemd-analyze verify /etc/systemd/system/honey-game.service
+          sudo systemd-analyze verify /etc/systemd/system/honey-game{.service,-telegram.service,-telegram.path}
+          # An empty credential exercises path activation without contacting Telegram.
+          sudo install -d -m 0700 /etc/honey-game
+          sudo install -m 0600 /dev/null /etc/honey-game/telegram.json
           sudo systemctl daemon-reload
           sudo systemctl start honey-game
+          sudo systemctl start honey-game-telegram.path
+          honey-game list | jq -e '.games.ring and .games.mosaic'
           honey-game | jq -e '.turn == 0 and .jackpot == 10000'
+          honey-game play mosaic | jq -e '.turn == 0 and (.tiles | length == 16)'
+          test ! -e /run/honey-game/first-play
           honey-game 0123456789ab | jq -e '.turn == 1 and .score < .jackpot'
-          sudo -u nobody /usr/local/bin/honey-game | jq -e '.turn == 0'
-          honey-game | jq -e '.turn == 1 and .code == "0123456789ab"'
+          grep -Fxm1 'Honey Game: invalid Telegram configuration.' \
+            < <(sudo timeout 15s journalctl -u honey-game-telegram.service -o cat -f --no-pager)
+          honey-game play mosaic 11002030405060708090a0b0c0d0e0f0 | jq -e '.turn == 1 and .score < .jackpot'
+          sudo -u nobody /usr/local/bin/honey-game scores | jq -e '.scores == {}'
+          honey-game play ring 123456789abc | jq -e '.turn == 2 and .elapsed_ms > 0'
+          honey-game scores | jq -e '.scores.ring.turn == 2 and .scores.mosaic.turn == 1'
           sudo journalctl -u honey-game -o cat --no-pager | grep -F '"event": "guess"'
-          sudo systemctl stop honey-game
+          sudo systemctl stop honey-game-telegram.path honey-game
           sudo make uninstall
           test ! -e /usr/local/bin/honey-game
           test ! -e /run/honey-game/game.sock
+          test ! -e /etc/systemd/system/honey-game-telegram.path
+          sudo test -f /etc/honey-game/telegram.json
       - if: failure()
-        run: sudo journalctl -u honey-game -o cat --no-pager -n 25
+        run: sudo journalctl -u honey-game -u honey-game-telegram.service -u honey-game-telegram.path -o cat --no-pager -n 30

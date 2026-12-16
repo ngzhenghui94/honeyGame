@@ -9,12 +9,12 @@ class GameTests(unittest.TestCase):
         # First reading wraps from f to 0; only the last target is 1.
         with patch('game.token_hex', return_value='000000000001'), \
              patch('game.randbelow', return_value=0):
-            self.board = game.Game()
+            self.board = game.Game(game.Ring())
 
     def test_start_and_circular_distance_extremes(self):
         start = self.board.status()
         self.assertEqual(start, {
-            'turn': 0, 'remaining': 64, 'code': '0' * 12,
+            'turn': 0, 'remaining': 64, 'elapsed_ms': 0, 'code': '0' * 12,
             'gaps': [0] * 11 + [1], 'score': 9999,
             'best_score': 9999, 'best_code': '0' * 12,
             'nectar': 0, 'jackpot': 10000,
@@ -30,7 +30,7 @@ class GameTests(unittest.TestCase):
         witness = '0123456789ab'
         with patch('game.token_hex', return_value=witness), \
              patch('game.randbelow', return_value=11):
-            board = game.Game()
+            board = game.Game(game.Ring())
         start = board.status()
         self.assertEqual(start['gaps'], [5] + [1] * 10 + [2])
         result = board.guess(witness)

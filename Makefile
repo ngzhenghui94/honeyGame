@@ -25,7 +25,11 @@ install uninstall:
 		file honey-game 0755 /usr/local/bin/honey-game; \
 		file server.py 0644 /usr/local/lib/honey-game/server.py; \
 		file game.py 0644 /usr/local/lib/honey-game/game.py; \
+		file mosaic.py 0644 /usr/local/lib/honey-game/mosaic.py; \
+		file telegram_alert.py 0644 /usr/local/lib/honey-game/telegram_alert.py; \
 		file honey-game.service 0644 /etc/systemd/system/honey-game.service; \
+		file honey-game-telegram.service 0644 /etc/systemd/system/honey-game-telegram.service; \
+		file honey-game-telegram.path 0644 /etc/systemd/system/honey-game-telegram.path; \
 		file motd 0644 /etc/motd.d/70-honey-game; \
 	done; \
 	if [ "$@" = uninstall ]; then rmdir "$$lib" 2>/dev/null || :; fi

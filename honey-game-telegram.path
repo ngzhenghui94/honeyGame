@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch for Honey Game first moves
+
+[Path]
+PathChanged=/run/honey-game/first-play
+
+[Install]
+WantedBy=multi-user.target

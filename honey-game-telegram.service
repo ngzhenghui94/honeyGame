@@ -1,0 +1,36 @@
+[Unit]
+Description=Send a Honey Game first-move alert
+ConditionPathExists=/run/honey-game/first-play
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+LoadCredential=telegram.json:/etc/honey-game/telegram.json
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/honey-game/telegram_alert.py
+TimeoutStartSec=15s
+UMask=0077
+LimitCORE=0
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+InaccessiblePaths=-/run/honey-game -/etc/honey-game -/usr/local/bin/honey-game
+InaccessiblePaths=-/usr/local/lib/honey-game/server.py -/usr/local/lib/honey-game/game.py -/usr/local/lib/honey-game/mosaic.py
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+
+MemoryMax=64M
+TasksMax=8
+CPUQuota=10%
+StandardOutput=null
+StandardError=journal

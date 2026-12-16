@@ -2,56 +2,99 @@
 
 import json
 import os
-import re
 import secrets
 import socket
 import struct
 import sys
 from collections import OrderedDict
+from pathlib import Path
+from time import monotonic
 
-from game import Game
+from game import Game, JACKPOT, MOVES, Ring
+from mosaic import Mosaic
 
-SOCKET = os.environ.get("HONEY_GAME_SOCKET", "/run/honey-game/game.sock")
+DEFAULT_SOCKET = "/run/honey-game/game.sock"
+SOCKET = os.environ.get("HONEY_GAME_SOCKET", DEFAULT_SOCKET)
 MAX_PLAYERS = 128
-RULES = {
-    "game": "Honey Game",
-    "objective": "Score 10000 in one move to win the crown. Nectar is a separate reward.",
-    "rules": "12 hex dials form a ring. Each dial affects two adjacent gaps. Score = 10000 - sum(gaps)^2. Each gain over the previous score pays nectar.",
-    "example": "honey-game 100000000000",
-    "commands": "honey-game [status | 12 hex digits | new]",
-}
+GAMES = {"ring": Ring, "mosaic": Mosaic}
+USAGE = "honey-game list | scores | play {ring,mosaic} [status | CODE | new] (default: ring)"
+OBJECTIVE = "Score = 10000 - sum(gaps)^2. Reach 10000 in one move for the crown. Each gain over the previous score pays separate nectar."
+
+
+def _move(request):
+    if not request.isascii() or not request.endswith(b"\n"):
+        return None, None
+    words = request[:-1].decode("ascii").lower().split(" ")
+    if len(words) == 1:
+        return "ring", words[0]
+    if len(words) in (2, 3) and words[0] == "play":
+        return words[1], words[2] if len(words) == 3 else "status"
+    return None, None
 
 
 class Hive:
-    def __init__(self):
+    def __init__(self, pulse=None):
         self.players = OrderedDict()
+        self.pulse = pulse
+        self.next_alert = 0
+
+    def _first_play(self):
+        now = monotonic()
+        if self.pulse is None or now < self.next_alert:
+            return
+        # Closing the empty file for writing wakes systemd.path, even on repeat plays.
+        self.next_alert = now + 60
+        try:
+            os.close(os.open(self.pulse, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600))
+        except OSError:
+            print('{"event":"alert_signal_failed"}', flush=True)
 
     def play(self, uid, request):
-        if not re.fullmatch(rb"(status|new|[0-9a-fA-F]{12})\n", request):
-            print('{"event":"invalid"}', flush=True)
-            return {"error": "Invalid move", "commands": RULES["commands"]}
+        if request == b"list\n":
+            return {"games": {name: {"title": puzzle.title, "start": f"honey-game play {name}"}
+                              for name, puzzle in GAMES.items()},
+                    "moves": MOVES, "jackpot": JACKPOT, "commands": USAGE}
+        if request == b"scores\n":
+            scores = {name: {"round": rid, **game.summary()}
+                      for name, (rid, game) in self.players.get(uid, {}).items()}
+            return {"scores": scores, "total_nectar": sum(s["nectar"] for s in scores.values())}
 
-        command = request[:-1].decode("ascii").lower()
-        if command == "new" or uid not in self.players:
-            self.players[uid] = (secrets.token_hex(6), Game())
+        name, command = _move(request)
+        puzzle = GAMES.get(name)
+        if puzzle is None or (command not in ("status", "new") and not puzzle.valid(command)):
+            print('{"event":"invalid"}', flush=True)
+            return {"error": "Invalid move", "commands": USAGE}
+
+        if uid not in self.players:
+            self.players[uid] = {}
         self.players.move_to_end(uid)
         if len(self.players) > MAX_PLAYERS:
             self.players.popitem(last=False)
-        round_id, game = self.players[uid]
+        boards = self.players[uid]
+        if command == "new" or name not in boards:
+            boards[name] = (secrets.token_hex(6), Game(puzzle()))
+        round_id, game = boards[name]
 
         if command in ("status", "new"):
             event = command
-            result = {**RULES, **game.status()}
+            result = {
+                "title": puzzle.title, "objective": OBJECTIVE, "rules": puzzle.rules,
+                "example": f"honey-game play {name} {puzzle.example}", "commands": USAGE,
+                **game.puzzle.details(), **game.status(),
+            }
         else:
             result = game.guess(command)
             event = "exhausted" if "error" in result else "guess"
+            if event == "guess" and result["turn"] == 1:
+                self._first_play()
         result["round"] = round_id
-        if not result.get("remaining"):
-            result["next"] = "honey-game new"
+        result["game"] = name
+        if not result["remaining"]:
+            result["next"] = f"honey-game play {name} new"
 
         # Never log submitted strings, peer credentials or environment values.
-        record = {key: result[key] for key in ("turn", "score", "nectar") if key in result}
-        print(json.dumps({"event": event, "round": round_id, **record}), flush=True)
+        record = {key: result[key] for key in ("game", "round", "turn", "elapsed_ms", "score", "nectar")}
+        print(json.dumps({"event": event, **record}), flush=True)
         return result
 
 
@@ -63,8 +106,26 @@ def peer_uid(conn):
     return os.getuid()
 
 
+def _request(conn):
+    # The deadline covers the whole move, not each byte of a slow sender.
+    deadline = monotonic() + 0.25
+    data = bytearray()
+    while len(data) < 64:
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            raise socket.timeout
+        conn.settimeout(remaining)
+        chunk = conn.recv(64 - len(data))
+        if not chunk:
+            break
+        data.extend(chunk)
+        if b"\n" in chunk:
+            break
+    return data
+
+
 def serve():
-    hive = Hive()
+    hive = Hive(Path(SOCKET).with_name("first-play") if SOCKET == DEFAULT_SOCKET else None)
     os.umask(0o077)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
         listener.bind(SOCKET)
@@ -81,11 +142,8 @@ def serve():
             while True:
                 conn, _ = listener.accept()
                 with conn:
-                    conn.settimeout(0.25)
                     try:
-                        with conn.makefile("rb") as reader:
-                            request = reader.readline(14)
-                        reply = hive.play(peer_uid(conn), request)
+                        reply = hive.play(peer_uid(conn), _request(conn))
                         conn.sendall(json.dumps(reply).encode("ascii") + b"\n")
                     except (socket.timeout, ConnectionError):
                         # A slow or disconnected player must not kill the service.
